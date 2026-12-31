@@ -1,0 +1,21 @@
+name: ios-unsigned
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned archive
+        run: |
+          xcodebuild -project JianChi.xcodeproj -scheme JianChi -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/JianChi.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/JianChi.xcarchive/Products/Applications/JianChi.app build/Payload/
+          cd build && zip -r JianChi.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JianChi-ipa
+          path: build/JianChi.ipa
