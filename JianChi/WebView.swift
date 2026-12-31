@@ -106,6 +106,45 @@ struct WebView: UIViewRepresentable {
             return nil
         }
 
+        // 登录后网页版会跳回聊天首页；这里自动跳回空间列表并点开「个人面板」，
+        // 让 App 打开直达面板。只在每次启动的前几次加载里做，不打扰用户后续操作。
+        private var autoOpenAttempts = 0
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard autoOpenAttempts < 3,
+                  let url = webView.url, let host = url.host?.lowercased(),
+                  host.hasSuffix("muse.ai") else { return }
+            autoOpenAttempts += 1
+            let js = """
+            (function(){
+              if (window.__jianchiAuto) return; window.__jianchiAuto = true;
+              var path = location.pathname;
+              var isLogin = /login|signin|auth/i.test(path);
+              if (isLogin) return;
+              function openPanel(){
+                var els = document.querySelectorAll('a,button,[role="button"],div,span');
+                for (var i=0;i<els.length;i++){
+                  var t = (els[i].innerText||'').trim();
+                  if (t === '个人面板' || t.indexOf('个人面板') === 0){
+                    var target = els[i].closest('a,button,[role="button"]') || els[i];
+                    target.click(); return true;
+                  }
+                }
+                return false;
+              }
+              if (!/artifact|space|library/i.test(path)) {
+                location.href = 'https://muse.ai/artifacts';
+                return;
+              }
+              var n = 0;
+              var timer = setInterval(function(){
+                n++;
+                if (openPanel() || n > 40) clearInterval(timer);
+              }, 300);
+            })();
+            """
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             report(error)
         }
